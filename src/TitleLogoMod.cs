@@ -22,7 +22,7 @@ namespace CustomTitleLogo
     // Optional Mods/TitleLogo/logo.txt:  scale = 1.0   x = 0   y = 0   (size multiplier and nudge in pixels)
     public class TitleLogoMod : MelonMod
     {
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
         private const string ChildName = "CustomTitleLogo";
         private static Texture2D logo;
         private static bool triedLoad;
@@ -97,48 +97,52 @@ namespace CustomTitleLogo
         private static void Replace(UISprite sprite, Texture2D tex)
         {
             Transform existing = sprite.transform.Find(ChildName);
-            UITexture ut = existing != null ? existing.GetComponent<UITexture>() : null;
-            if (ut == null)
-            {
-                GameObject go = new GameObject(ChildName);
-                go.layer = sprite.gameObject.layer;
-                go.transform.parent = sprite.transform;
-                go.transform.localRotation = Quaternion.identity;
-                ut = go.AddComponent<UITexture>();
-                // UITexture draws with "Unlit/Texture" (no transparency) unless told otherwise; 0.1.0 showed a black box
-                // with streaks where the PNG is see-through.
-                Shader blend = Shader.Find("Unlit/Transparent Colored");
-                if (blend != null) ut.shader = blend;
-                else MelonLogger.Warning("shader Unlit/Transparent Colored not found; the picture may show a background");
-                ut.mainTexture = tex;
-                go.AddComponent<FollowAlpha>().Source = sprite;
-            }
-            float scale = 1f, dx = 0f, dy = 0f;
-            ReadSettings(ref scale, ref dx, ref dy);
+            if (existing != null) return; // already done for this title screen
+            GameObject go = new GameObject(ChildName);
+            go.layer = sprite.gameObject.layer;
+            go.transform.parent = sprite.transform;
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localPosition = Vector3.zero;
+            go.transform.localScale = Vector3.one;
+            UITexture ut = go.AddComponent<UITexture>();
 
-            // In this NGUI a widget is a 1x1 square sized by the scale of its transform and its parents (0.1.0 read
-            // the logo's own scale, 1x1, and stretched the picture). As the logo's child, 1 unit = the logo's box, so
-            // the picture's size is a fraction of it; the box's real shape comes from its scale in the world.
-            Vector3 world = sprite.transform.lossyScale;
-            float boxW = Mathf.Abs(world.x), boxH = Mathf.Abs(world.y);
-            float boxAspect = boxW / Mathf.Max(1e-6f, boxH);
-            float picAspect = tex.width / (float)tex.height;
-            float sx = 1f, sy = 1f;
-            if (picAspect > boxAspect) sy = boxAspect / picAspect;
-            else sx = picAspect / boxAspect;
-            sx *= scale;
-            sy *= scale;
-            // Pixels on the 2D screen: the UI root's scale turns world units into pixels.
-            Vector3 rootScale = sprite.transform.root.lossyScale;
-            float pxW = boxW / Mathf.Max(1e-6f, Mathf.Abs(rootScale.x)), pxH = boxH / Mathf.Max(1e-6f, Mathf.Abs(rootScale.y));
+            // The port loads Android menus and swaps their shaders for PC ones (PCShaderSwap); a plain
+            // Shader.Find("Unlit/Transparent Colored") gave an opaque picture with a black box in 0.1.0 and 0.1.1. The
+            // logo's own atlas material is known to draw transparency here, so the picture borrows its shader.
+            Shader shader = null;
+            string from = null;
+            try
+            {
+                if (sprite.atlas != null && sprite.atlas.spriteMaterial != null) { shader = sprite.atlas.spriteMaterial.shader; from = "the logo's own atlas"; }
+            }
+            catch (Exception) { }
+            if (shader == null) { try { shader = PCShaderSwap.Find("Unlit/Transparent Colored"); from = "PCShaderSwap"; } catch (Exception) { } }
+            if (shader == null) { shader = Shader.Find("Unlit/Transparent Colored"); from = "Shader.Find"; }
+            Material mat = new Material(shader);
+            mat.mainTexture = tex;
+            mat.name = "CustomTitleLogo";
+            mat.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            ut.material = mat;
             ut.pivot = sprite.pivot;
             ut.depth = sprite.depth;
-            ut.transform.localScale = new Vector3(sx, sy, 1f);
-            ut.transform.localPosition = new Vector3(PivotShift(sprite.pivot, true) * (1f - sx) + dx / Mathf.Max(1f, pxW), PivotShift(sprite.pivot, false) * (1f - sy) + dy / Mathf.Max(1f, pxH), 0f);
             ut.color = new Color(1f, 1f, 1f, sprite.alpha);
+
+            float scale = 1f, dx = 0f, dy = 0f;
+            ReadSettings(ref scale, ref dx, ref dy);
+            LogoFollower f = go.AddComponent<LogoFollower>();
+            f.Source = sprite;
+            f.Picture = ut;
+            f.PicAspect = tex.width / (float)tex.height;
+            f.Scale = scale;
+            f.Dx = dx;
+            f.Dy = dy;
+            f.Label = "title logo " + sprite.spriteName + ": picture " + tex.width + "x" + tex.height + ", shader " + (shader != null ? shader.name : "none") + " (from " + from + ")"
+                + (scale != 1f || dx != 0f || dy != 0f ? ", logo.txt: scale " + scale + ", x " + dx + ", y " + dy : "");
             sprite.enabled = false;
-            MelonLogger.Msg("title logo " + sprite.spriteName + " replaced: box about " + Mathf.Round(pxW) + "x" + Mathf.Round(pxH) + " px (shape " + boxAspect.ToString("0.00") + "), picture " + tex.width + "x" + tex.height + " (shape " + picAspect.ToString("0.00") + ") drawn at " + Mathf.Round(pxW * sx) + "x" + Mathf.Round(pxH * sy) + " px, pivot " + sprite.pivot + ", depth " + sprite.depth + ", shader " + (ut.shader != null ? ut.shader.name : "none") + (scale != 1f || dx != 0f || dy != 0f ? " (logo.txt: scale " + scale + ", x " + dx + ", y " + dy + ")" : ""));
+            MelonLogger.Msg(f.Label + "; sizing it once the logo has its size");
         }
+
+        internal static float PivotShiftFor(UIWidget.Pivot p, bool horizontal) { return PivotShift(p, horizontal); }
 
         // A smaller picture is centred in the logo's box whatever corner the box is measured from.
         private static float PivotShift(UIWidget.Pivot p, bool horizontal)
@@ -167,20 +171,56 @@ namespace CustomTitleLogo
         }
     }
 
-    // Keeps the picture's fade in step with the game's logo (the logo itself is hidden, but its fade still runs).
-    public class FollowAlpha : MonoBehaviour
+    // Keeps the picture fitted to the game's logo, every frame: in this NGUI (2.x) a widget is a 1x1 square sized by
+    // its transform, and the title screen sizes the logo only after it is set up (it was 1x1 then: 0.1.0 and 0.1.1
+    // stretched the picture to the box). As the logo's child, 1 unit = the logo's box, so the picture's scale is a
+    // fraction of it; the box's shape comes from its world scale. Also copies the logo's fade (alpha).
+    public class LogoFollower : MonoBehaviour
     {
         public UISprite Source;
-        private UITexture _tex;
+        public UITexture Picture;
+        public float PicAspect = 1f, Scale = 1f, Dx, Dy;
+        public string Label;
+        private Vector3 _lastWorld = new Vector3(-1f, -1f, -1f);
+        private bool _logged;
+        private int _frames;
 
         private void LateUpdate()
         {
-            if (Source == null) return;
-            if (_tex == null) _tex = GetComponent<UITexture>();
-            if (_tex == null) return;
-            float a = Source.alpha;
-            if (!Mathf.Approximately(_tex.alpha, a)) _tex.alpha = a;
+            if (Source == null || Picture == null) return;
             if (Source.enabled) Source.enabled = false; // the game may switch it back on
+            float a = Source.alpha;
+            if (!Mathf.Approximately(Picture.alpha, a)) Picture.alpha = a;
+
+            Vector3 world = Source.transform.lossyScale;
+            if (!_logged && ++_frames == 120)
+            {
+                _logged = true; // never got a pixel size from the logo's own scale: report what there is
+                MelonLogger.Msg(Label + "; after 120 frames: logo scale " + Source.transform.localScale + ", world " + world + ", root " + Source.transform.root.lossyScale + ", picture scale " + Picture.transform.localScale);
+            }
+            if (world == _lastWorld) return;
+            _lastWorld = world;
+            float boxW = Mathf.Abs(world.x), boxH = Mathf.Abs(world.y);
+            if (boxW <= 0f || boxH <= 0f) return;
+            float boxAspect = boxW / boxH;
+            float sx = 1f, sy = 1f;
+            if (PicAspect > boxAspect) sy = boxAspect / PicAspect;
+            else sx = PicAspect / boxAspect;
+            sx *= Scale;
+            sy *= Scale;
+            // The logo's size in pixels: its own scale in NGUI 2.x (once the title screen has set it).
+            Vector3 local = Source.transform.localScale;
+            float pxW = Mathf.Abs(local.x), pxH = Mathf.Abs(local.y);
+            Picture.transform.localScale = new Vector3(sx, sy, 1f);
+            Picture.transform.localPosition = new Vector3(
+                TitleLogoMod.PivotShiftFor(Source.pivot, true) * (1f - sx) + (pxW > 2f ? Dx / pxW : 0f),
+                TitleLogoMod.PivotShiftFor(Source.pivot, false) * (1f - sy) + (pxH > 2f ? Dy / pxH : 0f), 0f);
+            Picture.MarkAsChanged();
+            if (!_logged && pxW > 2f && pxH > 2f)
+            {
+                _logged = true;
+                MelonLogger.Msg(Label + "; logo box " + Mathf.Round(pxW) + "x" + Mathf.Round(pxH) + " px (shape " + boxAspect.ToString("0.00") + "), picture drawn " + Mathf.Round(pxW * sx) + "x" + Mathf.Round(pxH * sy) + " px, pivot " + Source.pivot + ", depth " + Source.depth);
+            }
         }
     }
 }

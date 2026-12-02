@@ -1,4 +1,4 @@
-Custom Title Logo 0.1.1 - for Dragon Quest VIII: Masterpiece Reborn (PC), MelonLoader 0.5.7
+Custom Title Logo 0.1.2 - for Dragon Quest VIII: Masterpiece Reborn (PC), MelonLoader 0.5.7
 
 Shows your own picture in place of the Dragon Quest VIII logo on the title screen.
 This mod contains no artwork. Put a PNG (transparent background works best) at:
