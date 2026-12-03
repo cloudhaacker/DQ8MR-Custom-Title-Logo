@@ -10,8 +10,9 @@ namespace CustomTitleLogo
 {
     // Shows your own picture in place of the Dragon Quest VIII logo on the title screen.
     //
-    // The mod ships with no artwork. Put a PNG at Mods/TitleLogo/logo.png (transparent background works best); without
-    // it the title screen is left exactly as it is.
+    // The picture is Mods/TitleLogo/logo.png. The release ships the Dragon Quest VIII: Masterpiece Reborn logo there
+    // (made by the Masterpiece Reborn team, included with their permission); any PNG can replace it. Without a picture
+    // the title screen is left exactly as it is.
     //
     // How (game 2.5.1): the title screen's iTitleTopWindow.Init picks the logo by language and sets it on an NGUI
     // UISprite (sprite "_title_logo_e", "_j", "_f", ...). After that, this mod hides that sprite and puts a UITexture
@@ -22,7 +23,7 @@ namespace CustomTitleLogo
     // Optional Mods/TitleLogo/logo.txt:  scale = 1.0   x = 0   y = 0   (size multiplier and nudge in pixels)
     public class TitleLogoMod : MelonMod
     {
-        public const string Version = "0.1.2";
+        public const string Version = "1.0.0";
         private const string ChildName = "CustomTitleLogo";
         private static Texture2D logo;
         private static bool triedLoad;
